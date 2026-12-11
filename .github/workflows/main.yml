@@ -1,4 +1,4 @@
-name: Build and Test ToDo App
+name: Build and Test CurrencyConverter
 
 on:
   push:
@@ -42,7 +42,7 @@ jobs:
         run: dotnet workload install maui
 
       - name: Восстановить пакеты
-        run: dotnet restore ToDoApp.slnx
+        run: dotnet restore
 
       - name: Сборка проекта
         run: dotnet build 
