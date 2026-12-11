@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="CurrencyConverter/CurrencyConverter.csproj">
+    <Deploy Solution="Debug|*" />
+  </Project>
+  <Project Path="CurrencyConverterTests/CurrencyConverterTests.csproj" />
+  <Project Path="WebServer/WebServer.csproj" />
+</Solution>

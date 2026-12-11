@@ -1,0 +1,184 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:CurrencyConverter.ViewModels"
+             x:Class="CurrencyConverter.MainPage"
+             x:DataType="vm:MainViewModel"
+             Title="Конвертер валют"
+             BackgroundColor="#121212">
+
+    <ScrollView Padding="20">
+        <VerticalStackLayout Spacing="18"
+                             MaximumWidthRequest="560"
+                             HorizontalOptions="Center">
+
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <VerticalStackLayout Grid.Column="0" Spacing="4">
+                    <Label Text="Конвертер валют"
+                           FontSize="28"
+                           FontAttributes="Bold"
+                           TextColor="#F5F5F4" />
+                </VerticalStackLayout>
+
+             
+            </Grid>
+
+            <Border BackgroundColor="#1C1B1F"
+                    Stroke="#2E2D33"
+                    StrokeThickness="1"
+                    Padding="16">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="16" />
+                </Border.StrokeShape>
+                <VerticalStackLayout Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Grid.Column="0"
+                               Text="ДАТА КУРСА"
+                               FontSize="11"
+                               FontAttributes="Bold"
+                               CharacterSpacing="1"
+                               TextColor="#A8A29E"
+                               VerticalOptions="Center" />
+                        <ActivityIndicator Grid.Column="1"
+                                           IsRunning="{Binding IsBusy}"
+                                           IsVisible="{Binding IsBusy}"
+                                           Color="#F59E0B"
+                                           HeightRequest="18"
+                                           WidthRequest="18" />
+                    </Grid>
+
+                    <Border BackgroundColor="#121212"
+                            Stroke="#2E2D33"
+                            StrokeThickness="1"
+                            Padding="12,6">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="10" />
+                        </Border.StrokeShape>
+                        <DatePicker Date="{Binding SelectedDate}"
+                                    Format="dd.MM.yyyy"
+                                    TextColor="#F5F5F4"
+                                    BackgroundColor="Transparent" />
+                    </Border>
+
+                    <Label Text="{Binding StatusHint}"
+                           FontSize="13"
+                           FontAttributes="Bold"
+                           TextColor="#2DD4BF" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Border BackgroundColor="#1C1B1F"
+                    Stroke="#2E2D33"
+                    StrokeThickness="1"
+                    Padding="16">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="16" />
+                </Border.StrokeShape>
+                <VerticalStackLayout Spacing="12">
+                    <Label Text="ИСХОДНАЯ ВАЛЮТА"
+                           FontSize="11"
+                           FontAttributes="Bold"
+                           CharacterSpacing="1"
+                           TextColor="#A8A29E" />
+
+                    <Border BackgroundColor="#121212"
+                            Stroke="#2E2D33"
+                            StrokeThickness="1"
+                            Padding="12,4">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="10" />
+                        </Border.StrokeShape>
+                        <Picker ItemsSource="{Binding Currencies}"
+                                ItemDisplayBinding="{Binding DisplayTitle}"
+                                SelectedItem="{Binding FromCurrency}"
+                                TextColor="#F5F5F4"
+                                TitleColor="#78716C"
+                                BackgroundColor="Transparent" />
+                    </Border>
+
+                    <Border BackgroundColor="#121212"
+                            Stroke="#F59E0B"
+                            StrokeThickness="1"
+                            Padding="12,4">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="10" />
+                        </Border.StrokeShape>
+                        <Entry Text="{Binding FromAmountText}"
+                               Keyboard="Numeric"
+                               FontSize="20"
+                               FontAttributes="Bold"
+                               TextColor="#FBBF24"
+                               Placeholder="0.00"
+                               PlaceholderColor="#78716C"
+                               BackgroundColor="Transparent" />
+                    </Border>
+                </VerticalStackLayout>
+            </Border>
+
+            <Border BackgroundColor="#1C1B1F"
+                    Stroke="#2E2D33"
+                    StrokeThickness="1"
+                    Padding="14,6"
+                    HorizontalOptions="Center">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="999" />
+                </Border.StrokeShape>
+                <Label Text="↓  КОНВЕРТАЦИЯ  ↓"
+                       FontSize="11"
+                       FontAttributes="Bold"
+                       CharacterSpacing="1"
+                       TextColor="#FBBF24" />
+            </Border>
+
+            <Border BackgroundColor="#1C1B1F"
+                    Stroke="#2E2D33"
+                    StrokeThickness="1"
+                    Padding="16">
+                <Border.StrokeShape>
+                    <RoundRectangle CornerRadius="16" />
+                </Border.StrokeShape>
+                <VerticalStackLayout Spacing="12">
+                    <Label Text="ЦЕЛЕВАЯ ВАЛЮТА"
+                           FontSize="11"
+                           FontAttributes="Bold"
+                           CharacterSpacing="1"
+                           TextColor="#A8A29E" />
+
+                    <Border BackgroundColor="#121212"
+                            Stroke="#2E2D33"
+                            StrokeThickness="1"
+                            Padding="12,4">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="10" />
+                        </Border.StrokeShape>
+                        <Picker ItemsSource="{Binding Currencies}"
+                                ItemDisplayBinding="{Binding DisplayTitle}"
+                                SelectedItem="{Binding ToCurrency}"
+                                TextColor="#F5F5F4"
+                                TitleColor="#78716C"
+                                BackgroundColor="Transparent" />
+                    </Border>
+
+                    <Border BackgroundColor="#121212"
+                            Stroke="#14B8A6"
+                            StrokeThickness="1"
+                            Padding="12,4">
+                        <Border.StrokeShape>
+                            <RoundRectangle CornerRadius="10" />
+                        </Border.StrokeShape>
+                        <Entry Text="{Binding ToAmountText}"
+                               Keyboard="Numeric"
+                               FontSize="20"
+                               FontAttributes="Bold"
+                               TextColor="#2DD4BF"
+                               Placeholder="Результат"
+                               PlaceholderColor="#78716C"
+                               BackgroundColor="Transparent" />
+                    </Border>
+                </VerticalStackLayout>
+            </Border>
+
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>
+
