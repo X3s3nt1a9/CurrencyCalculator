@@ -9,44 +9,43 @@ namespace CurrencyConverterTests;
 [TestClass]
 public class MainViewModelTests
 {
-    private static DailyRates CreateSampleRates(DateTime date, double usdValue = 90.0, int usdNominal = 1) =>
+    // USD: 90 руб. за 1 шт.; JPY: 60 руб. за 100 шт.
+    private static DailyRates CreateSampleRates(DateTime date, double usdValue = 90.0) =>
         new()
         {
             Date = date,
             Valute = new Dictionary<string, Valute>
             {
-                ["USD"] = new()
-                {
-                    CharCode = "USD",
-                    Nominal = usdNominal,
-                    Name = "Доллар США",
-                    Value = usdValue
-                },
-                ["JPY"] = new()
-                {
-                    CharCode = "JPY",
-                    Nominal = 100,
-                    Name = "Японская иена",
-                    Value = 60.0
-                }
+                ["USD"] = new() { CharCode = "USD", Nominal = 1, Name = "Доллар США", Value = usdValue },
+                ["JPY"] = new() { CharCode = "JPY", Nominal = 100, Name = "Японская иена", Value = 60.0 }
             }
         };
 
-    // Сервис, который на любую дату отвечает одними и теми же курсами
-    private static Mock<IRateService> CreateServiceWithRates(double usdValue = 90.0)
+    // Сервис, который на любую дату отвечает курсами.
+    // Каждый раз создаются новые объекты, как при настоящей загрузке.
+    private static Mock<IRateService> CreateServiceWithRates()
     {
         var service = new Mock<IRateService>();
         service.Setup(s => s.GetRatesAsync(It.IsAny<DateTime>()))
-               .ReturnsAsync(CreateSampleRates(DateTime.Today, usdValue));
+               .ReturnsAsync(() => CreateSampleRates(DateTime.Today));
         return service;
     }
+
+    // После загрузки по умолчанию выбраны RUB (первое поле) и USD (второе)
+    private static async Task<MainViewModel> CreateLoadedViewModel()
+    {
+        var vm = new MainViewModel(CreateServiceWithRates().Object);
+        await vm.LoadRatesAsync();
+        return vm;
+    }
+
+    // ---------- Загрузка курсов ----------
 
     [TestMethod]
     public async Task LoadRatesAsync_PopulatesRubAndDefaultsToRubAndUsd()
     {
         DateTime targetDate = new(2026, 12, 10);
-        var service = CreateServiceWithRates();
-        var vm = new MainViewModel(service.Object);
+        var vm = new MainViewModel(CreateServiceWithRates().Object);
         vm.SelectedDate = targetDate;
 
         await vm.LoadRatesAsync();
@@ -67,7 +66,7 @@ public class MainViewModelTests
 
         var service = new Mock<IRateService>();
         service.Setup(s => s.GetRatesAsync(It.IsAny<DateTime>())).ReturnsAsync((DailyRates?)null);
-        service.Setup(s => s.GetRatesAsync(expectedDate)).ReturnsAsync(CreateSampleRates(expectedDate, 88.5));
+        service.Setup(s => s.GetRatesAsync(expectedDate)).ReturnsAsync(CreateSampleRates(expectedDate));
 
         var vm = new MainViewModel(service.Object);
         vm.SelectedDate = startDate;
@@ -75,7 +74,7 @@ public class MainViewModelTests
 
         service.Verify(s => s.GetRatesAsync(startDate), Times.AtLeastOnce());
         service.Verify(s => s.GetRatesAsync(expectedDate), Times.AtLeastOnce());
-        Assert.IsTrue(vm.StatusHint.Contains("16.10.2020"));
+        Assert.AreEqual("Курсы на 16.10.2020", vm.StatusHint);
     }
 
     [TestMethod]
@@ -86,55 +85,124 @@ public class MainViewModelTests
 
         var vm = new MainViewModel(service.Object);
         vm.SelectedDate = new DateTime(2026, 12, 10);
-
         await vm.LoadRatesAsync();
 
         Assert.AreEqual("Не удалось загрузить курсы даже за 14 дней назад", vm.StatusHint);
     }
 
     [TestMethod]
-    public async Task Convert_FromTo_RubToUsd_CalculatesExpectedAmount()
+    public async Task LoadRatesAsync_WhenServiceFails_ResetsBusyFlag()
     {
-        var service = CreateServiceWithRates(usdValue: 90.0);
+        var service = new Mock<IRateService>();
+        service.Setup(s => s.GetRatesAsync(It.IsAny<DateTime>()))
+               .ThrowsAsync(new HttpRequestException("Нет связи"));
+
         var vm = new MainViewModel(service.Object);
-        await vm.LoadRatesAsync();
 
-        vm.FromCurrency = vm.Currencies.First(c => c.CharCode == "RUB");
-        vm.ToCurrency = vm.Currencies.First(c => c.CharCode == "USD");
-        vm.FromAmountText = "180";
-
-        double expected = Math.Round(180.0 * 1.0 / 1 / (90.0 / 1), 4);
-        Assert.AreEqual(expected.ToString(CultureInfo.CurrentCulture), vm.ToAmountText);
+        // ViewModel сейчас не перехватывает ошибки сервиса, но индикатор загрузки сбрасывает
+        await Assert.ThrowsExactlyAsync<HttpRequestException>(() => vm.LoadRatesAsync());
+        Assert.IsFalse(vm.IsBusy);
     }
 
     [TestMethod]
-    public async Task Convert_ToFrom_UsdToRub_CalculatesExpectedAmount()
+    public async Task ChangingDate_KeepsSelectedCurrencies()
     {
-        var service = CreateServiceWithRates(usdValue: 90.0);
-        var vm = new MainViewModel(service.Object);
+        var vm = await CreateLoadedViewModel();
+        vm.ToCurrency = vm.Currencies.First(c => c.CharCode == "JPY");
+
+        vm.SelectedDate = new DateTime(2020, 10, 17);
         await vm.LoadRatesAsync();
 
-        vm.FromCurrency = vm.Currencies.First(c => c.CharCode == "RUB");
-        vm.ToCurrency = vm.Currencies.First(c => c.CharCode == "USD");
-        vm.ToAmountText = "2";
+        Assert.AreEqual("RUB", vm.FromCurrency?.CharCode);
+        Assert.AreEqual("JPY", vm.ToCurrency?.CharCode);
+        // Выбранная валюта должна быть из нового списка, а не из старого
+        Assert.IsTrue(vm.Currencies.Contains(vm.ToCurrency!));
+    }
 
-        double expected = Math.Round(2.0 * 90.0 / 1 / (1.0 / 1), 4);
-        Assert.AreEqual(expected.ToString(CultureInfo.CurrentCulture), vm.FromAmountText);
+    // ---------- Пересчёт ----------
+    // Ожидаемые значения записаны вручную. Везде получаются целые числа,
+    // поэтому тесты не зависят от региональных настроек.
+
+    [TestMethod]
+    public async Task Convert_FromTo_RubToUsd()
+    {
+        var vm = await CreateLoadedViewModel();
+
+        vm.FromAmountText = "180";   // 180 руб. / 90
+
+        Assert.AreEqual("2", vm.ToAmountText);
     }
 
     [TestMethod]
-    public async Task Convert_RespectsNominal_WhenConvertingJpyToUsd()
+    public async Task Convert_ToFrom_UsdToRub()
     {
-        var service = CreateServiceWithRates(usdValue: 90.0);
-        var vm = new MainViewModel(service.Object);
-        await vm.LoadRatesAsync();
+        var vm = await CreateLoadedViewModel();
 
+        vm.ToAmountText = "2";       // 2 USD * 90
+
+        Assert.AreEqual("180", vm.FromAmountText);
+    }
+
+    [TestMethod]
+    public async Task Convert_RespectsNominal_JpyToUsd()
+    {
+        var vm = await CreateLoadedViewModel();
         vm.FromCurrency = vm.Currencies.First(c => c.CharCode == "JPY");
-        vm.ToCurrency = vm.Currencies.First(c => c.CharCode == "USD");
-        vm.FromAmountText = "300";
 
-        double rubles = 300.0 * 60.0 / 100.0;
-        double expected = Math.Round(rubles * 1.0 / 90.0, 4);
-        Assert.AreEqual(expected.ToString(CultureInfo.CurrentCulture), vm.ToAmountText);
+        vm.FromAmountText = "300";   // 300 * 60 / 100 = 180 руб.; 180 / 90 = 2 USD
+
+        Assert.AreEqual("2", vm.ToAmountText);
+    }
+
+    [TestMethod]
+    public async Task Convert_FractionalResult_IsRoundedTo4Digits()
+    {
+        var vm = await CreateLoadedViewModel();
+
+        vm.FromAmountText = "100";   // 100 / 90 = 1,1111...
+
+        // Результат разбираем в текущей локали, чтобы тест не зависел от запятой или точки
+        double actual = double.Parse(vm.ToAmountText, CultureInfo.CurrentCulture);
+        Assert.AreEqual(1.1111, actual, 0.00001);
+    }
+
+    [TestMethod]
+    public async Task Convert_WhenCurrencyChanges_Recalculates()
+    {
+        var vm = await CreateLoadedViewModel();
+        vm.FromAmountText = "90";
+        Assert.AreEqual("1", vm.ToAmountText);     // 90 руб. = 1 USD
+
+        vm.ToCurrency = vm.Currencies.First(c => c.CharCode == "JPY");
+
+        Assert.AreEqual("150", vm.ToAmountText);   // 90 руб. = 150 JPY
+    }
+
+    // ---------- Ввод пользователя ----------
+
+    [TestMethod]
+    [DataRow("2,5")]
+    [DataRow("2.5")]
+    public async Task Convert_AcceptsCommaAndDot(string input)
+    {
+        var vm = await CreateLoadedViewModel();
+
+        vm.ToAmountText = input;     // 2,5 USD * 90
+
+        Assert.AreEqual("225", vm.FromAmountText);
+    }
+
+    [TestMethod]
+    [DataRow("abc")]
+    [DataRow("12abc")]
+    [DataRow("")]
+    public async Task Convert_WrongInput_ClearsResult(string input)
+    {
+        var vm = await CreateLoadedViewModel();
+        vm.FromAmountText = "100";   // сначала в результате есть число
+
+        vm.FromAmountText = input;
+
+        Assert.AreEqual("", vm.ToAmountText);
     }
 }
