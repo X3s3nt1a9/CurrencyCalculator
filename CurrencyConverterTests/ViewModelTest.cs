@@ -4,7 +4,7 @@ using CurrencyConverter.Services;
 using CurrencyConverter.ViewModels;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace CurrencyConverterTest;
+namespace CurrencyConverterTests;
 
 [TestClass]
 public class MainViewModelTests
