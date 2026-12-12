@@ -2,31 +2,13 @@
 using CurrencyConverter.Models;
 using CurrencyConverter.Services;
 using CurrencyConverter.ViewModels;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Moq;
 
 namespace CurrencyConverterTests;
 
 [TestClass]
 public class MainViewModelTests
 {
-    private sealed class FakeRateService : IRateService
-    {
-        private readonly Func<DateTime, Task<DailyRates?>> _handler;
-
-        public List<DateTime> RequestedDates { get; } = [];
-
-        public FakeRateService(Func<DateTime, Task<DailyRates?>> handler)
-        {
-            _handler = handler;
-        }
-
-        public Task<DailyRates?> GetRatesAsync(DateTime date)
-        {
-            RequestedDates.Add(date);
-            return _handler(date);
-        }
-    }
-
     private static DailyRates CreateSampleRates(DateTime date, double usdValue = 90.0, int usdNominal = 1) =>
         new()
         {
@@ -50,12 +32,21 @@ public class MainViewModelTests
             }
         };
 
+    // Сервис, который на любую дату отвечает одними и теми же курсами
+    private static Mock<IRateService> CreateServiceWithRates(double usdValue = 90.0)
+    {
+        var service = new Mock<IRateService>();
+        service.Setup(s => s.GetRatesAsync(It.IsAny<DateTime>()))
+               .ReturnsAsync(CreateSampleRates(DateTime.Today, usdValue));
+        return service;
+    }
+
     [TestMethod]
     public async Task LoadRatesAsync_PopulatesRubAndDefaultsToRubAndUsd()
     {
         DateTime targetDate = new(2026, 12, 10);
-        var service = new FakeRateService(day => Task.FromResult<DailyRates?>(CreateSampleRates(day, 90.0)));
-        var vm = new MainViewModel(service);
+        var service = CreateServiceWithRates();
+        var vm = new MainViewModel(service.Object);
         vm.SelectedDate = targetDate;
 
         await vm.LoadRatesAsync();
@@ -70,31 +61,30 @@ public class MainViewModelTests
     [TestMethod]
     public async Task LoadRatesAsync_FallsBackToPreviousDayWhenNull()
     {
-        DateTime startDate = new(2026, 12, 6);
-        DateTime expectedDate = new(2026, 12, 5);
+        // Даты в прошлом, чтобы стартовая загрузка (на сегодня) их не затрагивала
+        DateTime startDate = new(2020, 10, 17);
+        DateTime expectedDate = new(2020, 10, 16);
 
-        var service = new FakeRateService(day =>
-        {
-            if (day.Date == startDate.Date)
-                return Task.FromResult<DailyRates?>(null);
+        var service = new Mock<IRateService>();
+        service.Setup(s => s.GetRatesAsync(It.IsAny<DateTime>())).ReturnsAsync((DailyRates?)null);
+        service.Setup(s => s.GetRatesAsync(expectedDate)).ReturnsAsync(CreateSampleRates(expectedDate, 88.5));
 
-            return Task.FromResult<DailyRates?>(CreateSampleRates(day, 88.5));
-        });
-
-        var vm = new MainViewModel(service);
+        var vm = new MainViewModel(service.Object);
         vm.SelectedDate = startDate;
         await vm.LoadRatesAsync();
 
-        Assert.IsTrue(service.RequestedDates.Any(d => d.Date == startDate.Date));
-        Assert.IsTrue(service.RequestedDates.Any(d => d.Date == expectedDate.Date));
-        Assert.IsTrue(vm.StatusHint.Contains("05.12.2026"));
+        service.Verify(s => s.GetRatesAsync(startDate), Times.AtLeastOnce());
+        service.Verify(s => s.GetRatesAsync(expectedDate), Times.AtLeastOnce());
+        Assert.IsTrue(vm.StatusHint.Contains("16.10.2020"));
     }
 
     [TestMethod]
     public async Task LoadRatesAsync_After14MissingDays_SetsFailureHint()
     {
-        var service = new FakeRateService(_ => Task.FromResult<DailyRates?>(null));
-        var vm = new MainViewModel(service);
+        var service = new Mock<IRateService>();
+        service.Setup(s => s.GetRatesAsync(It.IsAny<DateTime>())).ReturnsAsync((DailyRates?)null);
+
+        var vm = new MainViewModel(service.Object);
         vm.SelectedDate = new DateTime(2026, 12, 10);
 
         await vm.LoadRatesAsync();
@@ -105,8 +95,8 @@ public class MainViewModelTests
     [TestMethod]
     public async Task Convert_FromTo_RubToUsd_CalculatesExpectedAmount()
     {
-        var service = new FakeRateService(_ => Task.FromResult<DailyRates?>(CreateSampleRates(DateTime.Today, 90.0)));
-        var vm = new MainViewModel(service);
+        var service = CreateServiceWithRates(usdValue: 90.0);
+        var vm = new MainViewModel(service.Object);
         await vm.LoadRatesAsync();
 
         vm.FromCurrency = vm.Currencies.First(c => c.CharCode == "RUB");
@@ -120,8 +110,8 @@ public class MainViewModelTests
     [TestMethod]
     public async Task Convert_ToFrom_UsdToRub_CalculatesExpectedAmount()
     {
-        var service = new FakeRateService(_ => Task.FromResult<DailyRates?>(CreateSampleRates(DateTime.Today, 90.0)));
-        var vm = new MainViewModel(service);
+        var service = CreateServiceWithRates(usdValue: 90.0);
+        var vm = new MainViewModel(service.Object);
         await vm.LoadRatesAsync();
 
         vm.FromCurrency = vm.Currencies.First(c => c.CharCode == "RUB");
@@ -135,8 +125,8 @@ public class MainViewModelTests
     [TestMethod]
     public async Task Convert_RespectsNominal_WhenConvertingJpyToUsd()
     {
-        var service = new FakeRateService(_ => Task.FromResult<DailyRates?>(CreateSampleRates(DateTime.Today, 90.0)));
-        var vm = new MainViewModel(service);
+        var service = CreateServiceWithRates(usdValue: 90.0);
+        var vm = new MainViewModel(service.Object);
         await vm.LoadRatesAsync();
 
         vm.FromCurrency = vm.Currencies.First(c => c.CharCode == "JPY");
