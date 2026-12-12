@@ -2,32 +2,12 @@ name: Build and Test CurrencyConverter
 
 on:
   push:
-    branches: [ main ]
   pull_request:
-    branches: [ main ]
   workflow_dispatch:
 
 jobs:
-  test:
-    name: Тестирование
-    runs-on: windows-latest
-
-    steps:
-      - name: Забрать код
-        uses: actions/checkout@v4
-
-      - name: Установить .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Запустить юнит-тесты БД
-        run: dotnet test 
-
   build:
-    name: Сборка
     runs-on: windows-latest
-    needs: test 
 
     steps:
       - name: Забрать код
@@ -41,8 +21,24 @@ jobs:
       - name: Установить MAUI workload
         run: dotnet workload install maui
 
-      - name: Восстановить пакеты
-        run: dotnet restore
+      # Если хоть один тест упадёт, сборка остановится здесь
+      - name: Запустить тесты
+        run: dotnet test CurrencyConverterTests/CurrencyConverterTests.csproj -c Release
 
-      - name: Сборка проекта
-        run: dotnet build 
+      - name: Собрать приложение (Windows)
+        run: dotnet publish CurrencyConverter/CurrencyConverter.csproj -c Release -f net10.0-windows10.0.19041.0 -p:RuntimeIdentifier=win-x64 -p:UseMonoRuntime=false -o publish/app
+
+      - name: Собрать веб-сервер
+        run: dotnet publish WebServer/WebServer.csproj -c Release -r win-x64 --self-contained -o publish/server
+
+      - name: Сохранить приложение
+        uses: actions/upload-artifact@v4
+        with:
+          name: CurrencyConverter-app
+          path: publish/app/
+
+      - name: Сохранить веб-сервер
+        uses: actions/upload-artifact@v4
+        with:
+          name: CurrencyConverter-server
+          path: publish/server/
